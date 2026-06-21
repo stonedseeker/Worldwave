@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worldwave</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+<style>
+  :root{
+    --bg:#14110E; --panel:#1C1813; --panel-2:#241F18; --line:#3A3024;
+    --ink:#EDE6D6; --ink-dim:#8C8270; --amber:#E8A33D; --amber-soft:#F0C074; --signal:#7FB98F;
+  }
+  *{ box-sizing:border-box; }
+  body{
+    margin:0; min-height:100vh; background:var(--bg); color:var(--ink);
+    font-family:"Space Grotesk", system-ui, sans-serif;
+    background-image:radial-gradient(120% 80% at 50% -10%, rgba(232,163,61,.07), transparent 60%);
+  }
+  .mono{ font-family:"JetBrains Mono", ui-monospace, monospace; }
+  .eyebrow{ font-family:"JetBrains Mono", monospace; letter-spacing:.32em; text-transform:uppercase;
+            font-size:11px; color:var(--ink-dim); }
+  .wordmark{ font-weight:700; letter-spacing:.18em; text-transform:uppercase; }
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:14px; }
+  .field{ background:var(--panel-2); border:1px solid var(--line); border-radius:10px; color:var(--ink);
+          font-family:inherit; outline:none; transition:border-color .15s, box-shadow .15s; }
+  .field:focus{ border-color:var(--amber); box-shadow:0 0 0 3px rgba(232,163,61,.15); }
+  .field::placeholder{ color:var(--ink-dim); }
+  .btn{ border-radius:10px; font-weight:600; letter-spacing:.02em; cursor:pointer;
+        transition:transform .06s, background .15s, border-color .15s; border:1px solid transparent; }
+  .btn:active{ transform:translateY(1px); }
+  .btn:disabled{ opacity:.45; cursor:not-allowed; }
+  .btn-amber{ background:var(--amber); color:#1A140A; }
+  .btn-amber:hover:not(:disabled){ background:var(--amber-soft); }
+  .btn-ghost{ background:transparent; border-color:var(--line); color:var(--ink); }
+  .btn-ghost:hover:not(:disabled){ border-color:var(--amber); color:var(--amber-soft); }
+
+  /* Signature: the tuning dial. The room code is the frequency you're tuned to. */
+  .dial{ position:relative; height:84px; border-radius:12px; overflow:hidden;
+         background:linear-gradient(180deg,#0F0C09,#1A1510);
+         border:1px solid var(--line); }
+  .dial-ticks{ position:absolute; inset:0 0 auto 0; top:14px; height:22px;
+    background-image:
+      repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 100%);
+    background-size:14px 100%; mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent); opacity:.7; }
+  .dial-ticks.major{ top:10px; height:30px; background-size:70px 100%; opacity:.95; }
+  .dial-code{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    gap:.18em; font-family:"JetBrains Mono", monospace; font-weight:700; font-size:42px; letter-spacing:.12em;
+    color:var(--amber); text-shadow:0 0 18px rgba(232,163,61,.55); }
+  .needle{ position:absolute; top:6px; bottom:6px; left:50%; width:2px; background:var(--amber-soft);
+    box-shadow:0 0 10px var(--amber); transform:translateX(-.5px); }
+
+  .dot{ width:8px; height:8px; border-radius:50%; display:inline-block; }
+  .dot-live{ background:var(--signal); box-shadow:0 0 8px var(--signal); }
+  .dot-off{ background:var(--line); }
+  @keyframes pulse{ 0%,100%{opacity:.35} 50%{opacity:1} }
+  .onair{ animation:pulse 1.4s ease-in-out infinite; }
+
+  /* equaliser bars for the ON AIR indicator */
+  .eq{ display:inline-flex; gap:3px; align-items:flex-end; height:18px; }
+  .eq span{ width:3px; background:var(--amber); border-radius:2px; animation:bounce 1s ease-in-out infinite; }
+  .eq span:nth-child(2){ animation-delay:.15s } .eq span:nth-child(3){ animation-delay:.3s }
+  .eq span:nth-child(4){ animation-delay:.45s } .eq span:nth-child(5){ animation-delay:.6s }
+  @keyframes bounce{ 0%,100%{height:5px} 50%{height:18px} }
+  @media (prefers-reduced-motion: reduce){ .onair,.eq span{ animation:none } }
+</style>
+</head>
+<body>
+<div class="max-w-3xl mx-auto px-5 py-8 sm:py-14" x-data="worldwave" x-cloak>
+
+  <!-- header -->
+  <header class="flex items-center justify-between mb-10">
+    <div class="flex items-baseline gap-3">
+      <span class="wordmark text-lg">Worldwave</span>
+      <span class="eyebrow hidden sm:inline">guess where it's playing</span>
+    </div>
+    <div class="flex items-center gap-2 mono text-xs" :class="connected ? '' : 'opacity-60'">
+      <span class="dot" :class="connected ? 'dot-live' : 'dot-off'"></span>
+      <span x-text="connected ? 'on air' : 'offline'"></span>
+    </div>
+  </header>
+
+  <!-- ============ JOIN ============ -->
+  <section x-show="screen==='join'" class="panel p-7 sm:p-9">
+    <p class="eyebrow mb-2">tune in</p>
+    <h1 class="text-2xl font-semibold mb-1">Start or join a room</h1>
+    <p class="text-sm mb-7" style="color:var(--ink-dim)">A random radio station plays. Everyone guesses which country it's from.</p>
+
+    <label class="eyebrow block mb-2">your name</label>
+    <input class="field w-full px-4 py-3 mb-6 text-lg" maxlength="24" placeholder="e.g. Vaibhav"
+           x-model="nickname" @keydown.enter="create()">
+
+    <button class="btn btn-amber w-full py-3 text-base mb-5" @click="create()" :disabled="!nickname.trim()">
+      Start a new room
+    </button>
+
+    <div class="flex items-center gap-3 my-4">
+      <div class="h-px flex-1" style="background:var(--line)"></div>
+      <span class="eyebrow">or join one</span>
+      <div class="h-px flex-1" style="background:var(--line)"></div>
+    </div>
+
+    <div class="flex gap-3">
+      <input class="field flex-1 px-4 py-3 mono uppercase tracking-[.3em] text-lg" maxlength="4"
+             placeholder="CODE" x-model="codeInput" @input="codeInput=codeInput.toUpperCase()" @keydown.enter="join()">
+      <button class="btn btn-ghost px-6" @click="join()" :disabled="!nickname.trim() || codeInput.length<4">Join</button>
+    </div>
+
+    <p x-show="error" x-text="error" class="mono text-xs mt-4" style="color:#E0795B"></p>
+  </section>
+
+  <!-- ============ LOBBY ============ -->
+  <section x-show="screen==='lobby'" class="space-y-6">
+    <div class="panel p-6 sm:p-7">
+      <p class="eyebrow mb-3">tuned to</p>
+      <div class="dial">
+        <div class="dial-ticks"></div>
+        <div class="dial-ticks major"></div>
+        <div class="needle"></div>
+        <div class="dial-code" x-text="room.code"></div>
+      </div>
+      <p class="text-sm mt-4" style="color:var(--ink-dim)">
+        Share this code. Others join from <span class="mono" x-text="origin"></span>
+      </p>
+    </div>
+
+    <div class="panel p-6 sm:p-7">
+      <div class="flex items-center justify-between mb-4">
+        <p class="eyebrow">players · <span x-text="room.players.length"></span></p>
+        <p class="eyebrow" x-show="isHost">you host this room</p>
+      </div>
+      <ul class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <template x-for="p in room.players" :key="p.id">
+          <li class="field px-4 py-3 flex items-center gap-2.5">
+            <span class="dot" :class="p.connected ? 'dot-live' : 'dot-off'"></span>
+            <span class="truncate" x-text="p.nickname"></span>
+            <span class="eyebrow ml-auto" x-show="p.id===room.host_id">host</span>
+            <span class="eyebrow ml-auto" x-show="p.id===playerId && p.id!==room.host_id">you</span>
+          </li>
+        </template>
+      </ul>
+    </div>
+
+    <!-- ON AIR / dev signal -->
+    <div class="panel p-6 sm:p-7">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-3">
+          <template x-if="nowPlaying">
+            <span class="eq onair"><span></span><span></span><span></span><span></span><span></span></span>
+          </template>
+          <p class="eyebrow" x-text="nowPlaying ? 'on air' : 'silent'"></p>
+        </div>
+        <button class="btn btn-ghost px-4 py-2 text-sm" x-show="isHost" @click="testSignal()" :disabled="signalLoading">
+          <span x-text="signalLoading ? 'tuning…' : 'Test signal'"></span>
+        </button>
+      </div>
+
+      <p x-show="!nowPlaying" class="text-sm" style="color:var(--ink-dim)">
+        <span x-show="isHost">Press <b>Test signal</b> to pull a live station and play it for everyone — proves the audio relay end to end.</span>
+        <span x-show="!isHost">Waiting for the host to start a signal.</span>
+      </p>
+
+      <!-- dev reveal: removed in step 3, answer hidden until reveal -->
+      <div x-show="nowPlaying" class="mono text-sm space-y-1">
+        <div class="flex gap-2"><span style="color:var(--ink-dim)">station</span><span x-text="devAnswer.station"></span></div>
+        <div class="flex gap-2"><span style="color:var(--ink-dim)">country</span>
+          <span style="color:var(--amber)" x-text="devAnswer.country + ' (' + devAnswer.country_code + ')'"></span></div>
+        <div class="flex gap-2" style="color:var(--ink-dim)">
+          <span x-text="devAnswer.codec"></span><span x-text="devAnswer.bitrate + ' kbps'"></span>
+          <span style="color:#5E5648">· dev preview — real game hides this until reveal</span>
+        </div>
+        <audio :src="streamUrl" controls autoplay class="w-full mt-3" style="filter:sepia(.3) hue-rotate(-12deg) saturate(.8)"></audio>
+      </div>
+    </div>
+
+    <p x-show="info" x-text="info" class="mono text-xs text-center" style="color:var(--ink-dim)"></p>
+  </section>
+</div>
+
+<style>[x-cloak]{ display:none !important; }</style>
+<script src="/app.js"></script>
+</body>
+</html>
